@@ -42,9 +42,9 @@ def _compact_droplet(droplet: dict) -> dict:
 
 
 def register(mcp: FastMCP, client_factory: ClientFactory) -> None:
-    @mcp.tool(
+    @mcp.tool(meta={"category": "droplets", "tags": ["digitalocean-droplets", "droplets"]},
         description="List Droplets on the account. Supports an optional tag_name filter.",
-        annotations=ToolAnnotations(readOnlyHint=True),
+        annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False),
     )
     async def digitalocean_list_droplets(
         tag_name: str | None = None, limit: int | None = None
@@ -76,9 +76,9 @@ def register(mcp: FastMCP, client_factory: ClientFactory) -> None:
             ensure_ascii=False,
         )
 
-    @mcp.tool(
+    @mcp.tool(meta={"category": "droplets", "tags": ["digitalocean-droplets", "droplets"]},
         description="Get the full record for one Droplet by id.",
-        annotations=ToolAnnotations(readOnlyHint=True),
+        annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False),
     )
     async def digitalocean_get_droplet(droplet_id: int) -> str:
         """Args: droplet_id (required, the numeric Droplet id)."""
@@ -98,7 +98,7 @@ def register(mcp: FastMCP, client_factory: ClientFactory) -> None:
         droplet = response.get("droplet", {})
         return json.dumps(_compact_droplet(droplet), separators=(",", ":"), ensure_ascii=False)
 
-    @mcp.tool(
+    @mcp.tool(meta={"category": "droplets", "tags": ["digitalocean-droplets", "droplets"]},
         description="Create a new Droplet. Use digitalocean_list_regions/sizes/images first to find valid slugs.",
     )
     async def digitalocean_create_droplet(
@@ -145,9 +145,9 @@ def register(mcp: FastMCP, client_factory: ClientFactory) -> None:
             ensure_ascii=False,
         )
 
-    @mcp.tool(
+    @mcp.tool(meta={"category": "droplets", "tags": ["digitalocean-droplets", "droplets"]},
         description="Destroy exactly one Droplet by id. No bulk or \"all droplets\" delete exists.",
-        annotations=ToolAnnotations(destructiveHint=True),
+        annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True),
     )
     async def digitalocean_delete_droplet(droplet_id: int) -> str:
         """Args: droplet_id (required, the numeric Droplet id to destroy)."""

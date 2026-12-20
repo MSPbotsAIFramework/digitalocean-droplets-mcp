@@ -52,9 +52,9 @@ def _compact_image(image: dict) -> dict:
 
 
 def register(mcp: FastMCP, client_factory: ClientFactory) -> None:
-    @mcp.tool(
+    @mcp.tool(meta={"category": "reference_data", "tags": ["digitalocean-droplets", "reference_data"]},
         description="List DigitalOcean regions and their slugs, for use in digitalocean_create_droplet.",
-        annotations=ToolAnnotations(readOnlyHint=True),
+        annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False),
     )
     async def digitalocean_list_regions(limit: int | None = None) -> str:
         """Args: limit (optional, default 50, max 200)."""
@@ -82,9 +82,9 @@ def register(mcp: FastMCP, client_factory: ClientFactory) -> None:
             ensure_ascii=False,
         )
 
-    @mcp.tool(
+    @mcp.tool(meta={"category": "reference_data", "tags": ["digitalocean-droplets", "reference_data"]},
         description="List DigitalOcean Droplet sizes and their slugs, for use in digitalocean_create_droplet.",
-        annotations=ToolAnnotations(readOnlyHint=True),
+        annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False),
     )
     async def digitalocean_list_sizes(limit: int | None = None) -> str:
         """Args: limit (optional, default 50, max 200)."""
@@ -112,9 +112,9 @@ def register(mcp: FastMCP, client_factory: ClientFactory) -> None:
             ensure_ascii=False,
         )
 
-    @mcp.tool(
+    @mcp.tool(meta={"category": "reference_data", "tags": ["digitalocean-droplets", "reference_data"]},
         description="List DigitalOcean images and their slugs/ids, for use in digitalocean_create_droplet.",
-        annotations=ToolAnnotations(readOnlyHint=True),
+        annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False),
     )
     async def digitalocean_list_images(type: str | None = None, limit: int | None = None) -> str:
         """Args: type (optional, one of distribution/application/private; omit for all).
@@ -149,3 +149,21 @@ def register(mcp: FastMCP, client_factory: ClientFactory) -> None:
             separators=(",", ":"),
             ensure_ascii=False,
         )
+
+    @mcp.tool(
+        description="Get one image by numeric ID using the same fields as the list.",
+        annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True),
+        meta={"category": "reference_data", "tags": ["digitalocean", "reference_data"]},
+    )
+    async def digitalocean_get_image(image_id: int) -> str:
+        if image_id <= 0:
+            return invalid_argument("Provide positive IDs.")
+        client = client_factory()
+        if client is None:
+            return not_configured("No DigitalOcean credential available for this request")
+        async with client:
+            try:
+                response = await client.request("GET", f"/images/{image_id}", tool_name="digitalocean_get_image")
+            except UpstreamApiError as exc:
+                return handle_upstream_error(exc)
+        return json.dumps(_compact_image(response["image"]), separators=(",", ":"), ensure_ascii=False)

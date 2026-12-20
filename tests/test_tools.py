@@ -287,6 +287,8 @@ EXPECTED_TOOL_NAMES = {
     "digitalocean_delete_droplet",
     "digitalocean_droplet_action",
     "digitalocean_list_droplet_actions",
+    "digitalocean_get_image",
+    "digitalocean_get_droplet_action",
     "digitalocean_get_action",
     "digitalocean_list_snapshots",
     "digitalocean_delete_snapshot",
@@ -340,7 +342,7 @@ async def test_initialize_and_tools_list_are_stateless_and_return_all_tools():
     body = _parse_sse_json(list_response.text)
     tool_names = {tool["name"] for tool in body["result"]["tools"]}
     assert tool_names == EXPECTED_TOOL_NAMES
-    assert len(tool_names) == 13
+    assert len(tool_names) == 15
 
 
 def _parse_sse_json(text: str) -> dict:
@@ -351,3 +353,20 @@ def _parse_sse_json(text: str) -> dict:
         if line.startswith("data:"):
             return json.loads(line[len("data:") :].strip())
     raise AssertionError(f"no data: line found in SSE response: {text!r}")
+
+
+async def test_lookup_paths():
+    seen = []
+    def handler(request):
+        seen.append(request.url.path)
+        kind = "image" if "images" in request.url.path else "action"
+        return httpx.Response(200, json={kind: {"id": 3, "private": "omit"}})
+    for tool, args in [
+        ("digitalocean_get_image", {"image_id": 3}),
+        ("digitalocean_get_droplet_action", {"droplet_id": 2, "action_id": 3}),
+    ]:
+        result = json.loads(await call(build_mcp(handler), tool, args))
+        assert result["id"] == 3 and "private" not in result
+        args[next(iter(args))] = -1
+        assert "invalid_argument" in await call(build_mcp(handler), tool, args)
+    assert seen == ["/v2/images/3", "/v2/droplets/2/actions/3"]

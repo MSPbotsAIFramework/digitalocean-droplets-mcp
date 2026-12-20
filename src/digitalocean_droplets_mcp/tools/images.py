@@ -37,9 +37,9 @@ def _compact_backup(backup: dict) -> dict:
 
 
 def register(mcp: FastMCP, client_factory: ClientFactory) -> None:
-    @mcp.tool(
+    @mcp.tool(meta={"category": "images", "tags": ["digitalocean-droplets", "images"]},
         description="List the snapshots taken of one Droplet.",
-        annotations=ToolAnnotations(readOnlyHint=True),
+        annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False),
     )
     async def digitalocean_list_snapshots(droplet_id: int, limit: int | None = None) -> str:
         """Args: droplet_id (required). limit (optional, default 50, max 200)."""
@@ -70,9 +70,9 @@ def register(mcp: FastMCP, client_factory: ClientFactory) -> None:
             ensure_ascii=False,
         )
 
-    @mcp.tool(
+    @mcp.tool(meta={"category": "images", "tags": ["digitalocean-droplets", "images"]},
         description="Destroy exactly one Droplet snapshot by id. No bulk delete.",
-        annotations=ToolAnnotations(destructiveHint=True),
+        annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True),
     )
     async def digitalocean_delete_snapshot(snapshot_id: int) -> str:
         """Args: snapshot_id (required, the numeric snapshot id to destroy)."""
@@ -91,9 +91,9 @@ def register(mcp: FastMCP, client_factory: ClientFactory) -> None:
 
         return json.dumps({"id": snapshot_id, "deleted": True}, separators=(",", ":"), ensure_ascii=False)
 
-    @mcp.tool(
+    @mcp.tool(meta={"category": "images", "tags": ["digitalocean-droplets", "images"]},
         description="List the automatic backups taken of one Droplet.",
-        annotations=ToolAnnotations(readOnlyHint=True),
+        annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False),
     )
     async def digitalocean_list_backups(droplet_id: int, limit: int | None = None) -> str:
         """Args: droplet_id (required). limit (optional, default 50, max 200)."""

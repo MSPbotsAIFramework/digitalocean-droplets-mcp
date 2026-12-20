@@ -89,7 +89,7 @@ never persisted, and never falls back to an environment variable.
 
 ## Tools
 
-13 tools, all prefixed `digitalocean_`:
+15 tools, all prefixed `digitalocean_`:
 
 | Tool | Description | Semantics |
 |---|---|---|
@@ -99,6 +99,8 @@ never persisted, and never falls back to an environment variable.
 | `digitalocean_delete_droplet` | Destroy one Droplet by id | destructive |
 | `digitalocean_droplet_action` | Perform one lifecycle action on a Droplet (power_on, power_off, power_cycle, shutdown, reboot, resize, rename, snapshot, restore, enable_backups, disable_backups, enable_ipv6) | destructive |
 | `digitalocean_list_droplet_actions` | List the actions performed on a Droplet | read-only |
+| `digitalocean_get_image` | Get one image | read-only, idempotent |
+| `digitalocean_get_droplet_action` | Get one action | read-only, idempotent |
 | `digitalocean_get_action` | Get one action's current status by id | read-only, idempotent |
 | `digitalocean_list_snapshots` | List a Droplet's snapshots | read-only |
 | `digitalocean_delete_snapshot` | Destroy one snapshot by id | destructive |

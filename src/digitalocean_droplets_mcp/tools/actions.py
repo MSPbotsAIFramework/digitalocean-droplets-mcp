@@ -58,9 +58,9 @@ def _compact_action(action: dict) -> dict:
 
 
 def register(mcp: FastMCP, client_factory: ClientFactory) -> None:
-    @mcp.tool(
+    @mcp.tool(meta={"category": "actions", "tags": ["digitalocean-droplets", "actions"]},
         description="Perform one lifecycle action on a Droplet (power, resize, rename, snapshot, restore, backups, ipv6).",
-        annotations=ToolAnnotations(destructiveHint=True),
+        annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True),
     )
     async def digitalocean_droplet_action(
         droplet_id: int,
@@ -101,9 +101,9 @@ def register(mcp: FastMCP, client_factory: ClientFactory) -> None:
 
         return json.dumps(_compact_action(response.get("action", {})), separators=(",", ":"), ensure_ascii=False)
 
-    @mcp.tool(
+    @mcp.tool(meta={"category": "actions", "tags": ["digitalocean-droplets", "actions"]},
         description="List the actions performed on one Droplet, most recent first.",
-        annotations=ToolAnnotations(readOnlyHint=True),
+        annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False),
     )
     async def digitalocean_list_droplet_actions(droplet_id: int, limit: int | None = None) -> str:
         """Args: droplet_id (required). limit (optional, default 50, max 200)."""
@@ -134,9 +134,9 @@ def register(mcp: FastMCP, client_factory: ClientFactory) -> None:
             ensure_ascii=False,
         )
 
-    @mcp.tool(
+    @mcp.tool(meta={"category": "actions", "tags": ["digitalocean-droplets", "actions"]},
         description="Get one action's current status by id. Use to poll a long-running action to completion.",
-        annotations=ToolAnnotations(readOnlyHint=True, idempotentHint=True),
+        annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True),
     )
     async def digitalocean_get_action(action_id: int) -> str:
         """Args: action_id (required, the numeric action id returned by digitalocean_droplet_action)."""
@@ -152,3 +152,21 @@ def register(mcp: FastMCP, client_factory: ClientFactory) -> None:
                 return handle_upstream_error(exc)
 
         return json.dumps(_compact_action(response.get("action", {})), separators=(",", ":"), ensure_ascii=False)
+
+    @mcp.tool(
+        description="Get one action by numeric ID using the same fields as the list.",
+        annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True),
+        meta={"category": "actions", "tags": ["digitalocean", "actions"]},
+    )
+    async def digitalocean_get_droplet_action(droplet_id: int, action_id: int) -> str:
+        if droplet_id <= 0 or action_id <= 0:
+            return invalid_argument("Provide positive IDs.")
+        client = client_factory()
+        if client is None:
+            return not_configured("No DigitalOcean credential available for this request")
+        async with client:
+            try:
+                response = await client.request("GET", f"/droplets/{droplet_id}/actions/{action_id}", tool_name="digitalocean_get_droplet_action")
+            except UpstreamApiError as exc:
+                return handle_upstream_error(exc)
+        return json.dumps(_compact_action(response["action"]), separators=(",", ":"), ensure_ascii=False)
