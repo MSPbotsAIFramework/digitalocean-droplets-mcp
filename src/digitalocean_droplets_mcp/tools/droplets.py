@@ -99,6 +99,7 @@ def register(mcp: FastMCP, client_factory: ClientFactory) -> None:
         return json.dumps(_compact_droplet(droplet), separators=(",", ":"), ensure_ascii=False)
 
     @mcp.tool(meta={"category": "droplets", "tags": ["digitalocean-droplets", "droplets"]},
+        annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False),
         description="Create a new Droplet. Use digitalocean_list_regions/sizes/images first to find valid slugs.",
     )
     async def digitalocean_create_droplet(
