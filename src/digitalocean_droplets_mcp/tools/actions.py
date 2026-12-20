@@ -60,7 +60,7 @@ def _compact_action(action: dict) -> dict:
 def register(mcp: FastMCP, client_factory: ClientFactory) -> None:
     @mcp.tool(
         description="Perform one lifecycle action on a Droplet (power, resize, rename, snapshot, restore, backups, ipv6).",
-        annotations=ToolAnnotations(destructiveHint=True),
+        annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True),
     )
     async def digitalocean_droplet_action(
         droplet_id: int,

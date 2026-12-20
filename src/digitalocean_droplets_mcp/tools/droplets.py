@@ -99,6 +99,7 @@ def register(mcp: FastMCP, client_factory: ClientFactory) -> None:
         return json.dumps(_compact_droplet(droplet), separators=(",", ":"), ensure_ascii=False)
 
     @mcp.tool(
+        annotations=ToolAnnotations(readOnlyHint=False),
         description="Create a new Droplet. Use digitalocean_list_regions/sizes/images first to find valid slugs.",
     )
     async def digitalocean_create_droplet(
@@ -147,7 +148,7 @@ def register(mcp: FastMCP, client_factory: ClientFactory) -> None:
 
     @mcp.tool(
         description="Destroy exactly one Droplet by id. No bulk or \"all droplets\" delete exists.",
-        annotations=ToolAnnotations(destructiveHint=True),
+        annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True),
     )
     async def digitalocean_delete_droplet(droplet_id: int) -> str:
         """Args: droplet_id (required, the numeric Droplet id to destroy)."""

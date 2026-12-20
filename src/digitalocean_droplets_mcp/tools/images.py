@@ -72,7 +72,7 @@ def register(mcp: FastMCP, client_factory: ClientFactory) -> None:
 
     @mcp.tool(
         description="Destroy exactly one Droplet snapshot by id. No bulk delete.",
-        annotations=ToolAnnotations(destructiveHint=True),
+        annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True),
     )
     async def digitalocean_delete_snapshot(snapshot_id: int) -> str:
         """Args: snapshot_id (required, the numeric snapshot id to destroy)."""
