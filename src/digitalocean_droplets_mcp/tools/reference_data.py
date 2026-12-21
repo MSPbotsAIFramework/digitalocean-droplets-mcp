@@ -11,7 +11,7 @@ from fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
 from digitalocean_droplets_mcp.client import DigitalOceanClient
-from digitalocean_droplets_mcp.errors import UpstreamApiError, handle_upstream_error, invalid_argument, not_configured
+from digitalocean_droplets_mcp.errors import UpstreamApiError, error_envelope, handle_upstream_error, invalid_argument, not_configured
 from digitalocean_droplets_mcp.pagination import has_more, resolve_limit
 
 ClientFactory = Callable[[], DigitalOceanClient | None]
@@ -52,6 +52,45 @@ def _compact_image(image: dict) -> dict:
 
 
 def register(mcp: FastMCP, client_factory: ClientFactory) -> None:
+    @mcp.tool(
+        meta={"category": "reference_data", "tags": ["digitalocean-droplets", "reference_data", "backups"]},
+        annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True),
+    )
+    async def digitalocean_list_supported_backup_policies() -> str:
+        """Compare available Droplet backup plans, retention days and supported backup windows."""
+        client = client_factory()
+        if client is None:
+            return not_configured("No DigitalOcean credential available for this request")
+        async with client:
+            try:
+                response = await client.request(
+                    "GET", "/droplets/backups/supported_policies",
+                    tool_name="digitalocean_list_supported_backup_policies",
+                )
+            except UpstreamApiError as exc:
+                return handle_upstream_error(exc)
+        rows = response.get("supported_policies") if isinstance(response, dict) else None
+        invalid = error_envelope("upstream_error", "Invalid backup plan response", False)
+        if not isinstance(rows, list):
+            return invalid
+        plans = []
+        for row in rows:
+            if not isinstance(row, dict) or not isinstance(row.get("name"), str) or not row["name"].strip():
+                return invalid
+            plan = {"name": row["name"]}
+            for key in ("window_length_hours", "retention_period_days"):
+                if key in row:
+                    if type(row[key]) is not int or row[key] < 0:
+                        return invalid
+                    plan[key] = row[key]
+            for key, kind in (("possible_window_starts", int), ("possible_days", str)):
+                if key in row:
+                    if not isinstance(row[key], list) or any(type(x) is not kind for x in row[key]):
+                        return invalid
+                    plan[key] = row[key]
+            plans.append(plan)
+        return json.dumps({"supported_policies": plans}, separators=(",", ":"))
+
     @mcp.tool(meta={"category": "reference_data", "tags": ["digitalocean-droplets", "reference_data"]},
         description="List DigitalOcean regions and their slugs, for use in digitalocean_create_droplet.",
         annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False),

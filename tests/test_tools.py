@@ -1,4 +1,4 @@
-"""Unit tests for the 13 DigitalOcean Droplets tools: tools/list snapshot,
+"""Unit tests for the DigitalOcean Droplets tools: tools/list snapshot,
 local validation, and the DigitalOcean-status -> error-envelope mapping.
 All DigitalOcean calls are mocked (httpx.MockTransport) -- no real account needed.
 """
@@ -293,6 +293,7 @@ EXPECTED_TOOL_NAMES = {
     "digitalocean_list_snapshots",
     "digitalocean_delete_snapshot",
     "digitalocean_list_backups",
+    "digitalocean_list_supported_backup_policies",
     "digitalocean_list_regions",
     "digitalocean_list_sizes",
     "digitalocean_list_images",
@@ -342,7 +343,7 @@ async def test_initialize_and_tools_list_are_stateless_and_return_all_tools():
     body = _parse_sse_json(list_response.text)
     tool_names = {tool["name"] for tool in body["result"]["tools"]}
     assert tool_names == EXPECTED_TOOL_NAMES
-    assert len(tool_names) == 15
+    assert len(tool_names) == 16
 
 
 def _parse_sse_json(text: str) -> dict:
@@ -377,3 +378,25 @@ async def test_lookup_paths():
         ("digitalocean_get_droplet_action", {"droplet_id":4, "action_id":3}),
     ]:
         assert "invalid_argument" in await call(build_mcp(handler), tool, args)
+
+
+async def test_backup_plans_fixed_reference_only():
+    plan = {"name": "weekly", "possible_window_starts": [0, 4], "window_length_hours": 4,
+            "retention_period_days": 28, "possible_days": ["SUN", "MON"]}
+
+    def handler(request):
+        assert request.method == "GET"
+        assert request.url.path == "/v2/droplets/backups/supported_policies"
+        assert not request.url.query
+        return httpx.Response(200, json={"supported_policies": [dict(plan, other="omit")]})
+
+    tool = "digitalocean_list_supported_backup_policies"
+    assert json.loads(await call(build_mcp(handler), tool, {})) == {"supported_policies": [plan]}
+
+
+async def test_backup_plans_missing_or_malformed():
+    tool = "digitalocean_list_supported_backup_policies"
+    for rows in (None, {}, [None], [{"name": "daily", "window_length_hours": False}],
+                 [{"name": "daily", "possible_days": [{}]}]):
+        mcp = build_mcp(lambda req: httpx.Response(200, json={"supported_policies": rows}))
+        assert json.loads(await call(mcp, tool, {}))["error"]["code"] == "upstream_error"
