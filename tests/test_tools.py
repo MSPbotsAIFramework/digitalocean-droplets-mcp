@@ -360,7 +360,7 @@ async def test_lookup_paths():
     def handler(request):
         seen.append(request.url.path)
         kind = "image" if "images" in request.url.path else "action"
-        return httpx.Response(200, json={kind: {"id": 3, "private": "omit"}})
+        return httpx.Response(200, json={kind: {"id": 3, "resource_id": 2, "resource_type": "droplet", "private": "omit"}})
     for tool, args in [
         ("digitalocean_get_image", {"image_id": 3}),
         ("digitalocean_get_droplet_action", {"droplet_id": 2, "action_id": 3}),
@@ -370,3 +370,10 @@ async def test_lookup_paths():
         args[next(iter(args))] = -1
         assert "invalid_argument" in await call(build_mcp(handler), tool, args)
     assert seen == ["/v2/images/3", "/v2/droplets/2/actions/3"]
+
+    for tool, args in [
+        ("digitalocean_get_image", {"image_id":4}),
+        ("digitalocean_get_droplet_action", {"droplet_id":2, "action_id":4}),
+        ("digitalocean_get_droplet_action", {"droplet_id":4, "action_id":3}),
+    ]:
+        assert "invalid_argument" in await call(build_mcp(handler), tool, args)

@@ -169,4 +169,9 @@ def register(mcp: FastMCP, client_factory: ClientFactory) -> None:
                 response = await client.request("GET", f"/droplets/{droplet_id}/actions/{action_id}", tool_name="digitalocean_get_droplet_action")
             except UpstreamApiError as exc:
                 return handle_upstream_error(exc)
+        record = response.get("action") if isinstance(response, dict) else None
+        if not isinstance(record, dict) or type(record.get("id")) is not int or record["id"] != action_id:
+            return invalid_argument("Unexpected resource")
+        if type(record.get("resource_id")) is not int or record["resource_id"] != droplet_id or record.get("resource_type") != "droplet":
+            return invalid_argument("Unexpected droplet")
         return json.dumps(_compact_action(response["action"]), separators=(",", ":"), ensure_ascii=False)

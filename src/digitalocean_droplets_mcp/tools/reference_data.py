@@ -166,4 +166,7 @@ def register(mcp: FastMCP, client_factory: ClientFactory) -> None:
                 response = await client.request("GET", f"/images/{image_id}", tool_name="digitalocean_get_image")
             except UpstreamApiError as exc:
                 return handle_upstream_error(exc)
+        record = response.get("image") if isinstance(response, dict) else None
+        if not isinstance(record, dict) or type(record.get("id")) is not int or record["id"] != image_id:
+            return invalid_argument("Unexpected resource")
         return json.dumps(_compact_image(response["image"]), separators=(",", ":"), ensure_ascii=False)
