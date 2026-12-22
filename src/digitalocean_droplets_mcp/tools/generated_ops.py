@@ -623,7 +623,7 @@ OPS = [{'name': 'digitalocean_one_clicks_list',
  {'name': 'digitalocean_autoscalepools_list',
   'method': 'GET',
   'path': '/v2/droplets/autoscale',
-  'cls': 'read',
+  'cls': 'restricted_read',
   'summary': 'List All Autoscale Pools. To list all autoscale pools in your team, send a GET request to `/v2/droplets/autoscale`. The '
              'response body will be a JSON object with a key of `autoscale_pools` containing an array of autoscale pool objects. These '
              'each contain the standard autoscale pool attributes.',
@@ -672,7 +672,7 @@ OPS = [{'name': 'digitalocean_one_clicks_list',
  {'name': 'digitalocean_autoscalepools_get',
   'method': 'GET',
   'path': '/v2/droplets/autoscale/{autoscale_pool_id}',
-  'cls': 'read',
+  'cls': 'restricted_read',
   'summary': 'Retrieve an Existing Autoscale Pool. To show information about an individual autoscale pool, send a GET request to '
              '`/v2/droplets/autoscale/$AUTOSCALE_POOL_ID`.',
   'params': [{'py': 'autoscale_pool_id',

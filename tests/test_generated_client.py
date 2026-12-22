@@ -6,6 +6,7 @@ import pytest
 
 from digitalocean_droplets_mcp.generated_client import GeneratedApiError, GeneratedClient
 from digitalocean_droplets_mcp.tools.generated_ops import OPS
+from digitalocean_droplets_mcp.tools import generated
 
 
 def _client(handler):
@@ -100,7 +101,15 @@ def _names(mcp):
     return {t.name for t in mcp._tool_manager.list_tools()} if hasattr(mcp, "_tool_manager") and hasattr(mcp._tool_manager, "list_tools") else set(_run(mcp.get_tools()))
 
 
-def test_generated_tools_not_registered_without_grant_gate():
+@pytest.fixture
+def _all_classes(monkeypatch):
+    """Cover every operation class; production serves reads only (generated.SERVED)."""
+    kw = dict(generated.register.__kwdefaults__)
+    kw["served"] = ("read", "restricted_read", "write", "high_risk")
+    monkeypatch.setattr(generated.register, "__kwdefaults__", kw)
+
+
+def test_generated_tools_not_registered_without_grant_gate(_all_classes):
     from digitalocean_droplets_mcp.server import build_mcp
 
     names = _names(build_mcp())
