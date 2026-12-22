@@ -55,7 +55,15 @@ def client_factory() -> DigitalOceanClient | None:
     return DigitalOceanClient(token=token, base_url=settings.digitalocean_base_url)
 
 
-def build_mcp() -> FastMCP:
+def generated_client_factory():
+    """Request-scoped client for the spec-generated tools; None when no token is set."""
+    from digitalocean_droplets_mcp.generated_client import GeneratedClient
+
+    token = current_token()
+    return GeneratedClient(token, settings.digitalocean_base_url.rstrip('/').removesuffix('/v2')) if token else None
+
+
+def build_mcp(check_grant=None) -> FastMCP:
     # DNS-rebinding protection: this FastMCP/mcp-sdk version (2.14.7 / 1.30.0) disables
     # it by default when no TransportSecuritySettings are supplied (see
     # mcp.server.transport_security.TransportSecurityMiddleware.__init__ -- "If not
@@ -73,6 +81,10 @@ def build_mcp() -> FastMCP:
     actions.register(mcp, client_factory)
     images.register(mcp, client_factory)
     reference_data.register(mcp, client_factory)
+    # Spec-generated tools: not registered at all unless a check_grant callable is supplied (default off).
+    from digitalocean_droplets_mcp.tools import generated
+
+    generated.register(mcp, generated_client_factory, check_grant=check_grant)
 
     return mcp
 
@@ -83,9 +95,9 @@ async def health(_request: Request) -> JSONResponse:
     return JSONResponse({"status": "ok"})
 
 
-def build_app() -> Starlette:
+def build_app(check_grant=None) -> Starlette:
     configure_logging()
-    mcp = build_mcp()
+    mcp = build_mcp(check_grant)
     # stateless_http belongs here (not on the FastMCP constructor, which is deprecated
     # for this purpose): no session affinity, a fresh transport per request, per SOP §1.3.
     mcp_app = mcp.http_app(path="/mcp", stateless_http=True)
