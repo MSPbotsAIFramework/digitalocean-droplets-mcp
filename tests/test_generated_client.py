@@ -5,7 +5,10 @@ import httpx
 import pytest
 
 from digitalocean_droplets_mcp.generated_client import GeneratedApiError, GeneratedClient
-from digitalocean_droplets_mcp.tools.generated_ops import OPS
+from digitalocean_droplets_mcp.tools.generated_ops import OPS as _ALL_OPS
+from digitalocean_droplets_mcp.tools.generated_notes import EXCLUDED as _EXCL
+
+OPS = [o for o in _ALL_OPS if o["name"] not in _EXCL]
 from digitalocean_droplets_mcp.tools import generated
 
 

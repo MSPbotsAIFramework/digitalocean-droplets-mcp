@@ -16,7 +16,10 @@ except ImportError:  # standalone fastmcp>=2 (async registry accessors)
     _V1 = False
 
 from digitalocean_droplets_mcp.tools import generated as G
-from digitalocean_droplets_mcp.tools.generated_ops import OPS
+from digitalocean_droplets_mcp.tools.generated_ops import OPS as _ALL_OPS
+from digitalocean_droplets_mcp.tools.generated_notes import EXCLUDED as _EXCL, reject as _reject_dangerous
+
+OPS = [o for o in _ALL_OPS if o["name"] not in _EXCL]
 from digitalocean_droplets_mcp.generated_client import GeneratedClient
 
 class _Calls(list):
@@ -332,3 +335,12 @@ async def test_default_registration_hides_gated_tools():
     G.register(app, FACTORY)  # no grant gate -> nothing generated is visible (reads included)
     names = set(await _names(app))
     assert names == set()
+
+
+def test_dangerous_deletes_not_served_and_reject_unless_true():
+    dangerous = [o for o in _ALL_OPS if any(p["wire"] == "X-Dangerous" for p in o["params"])]
+    assert {o["name"] for o in dangerous} == set(_EXCL)
+    for o in dangerous:
+        assert _reject_dangerous(o, {"x_dangerous": False})
+        assert _reject_dangerous(o, {})
+        assert _reject_dangerous(o, {"x_dangerous": True}) is None

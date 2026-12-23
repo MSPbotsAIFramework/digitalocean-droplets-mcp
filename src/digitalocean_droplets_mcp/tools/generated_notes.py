@@ -73,3 +73,16 @@ EFFECTS = {
     'digitalocean_volume_snapshots_create':
         'Creates a billable snapshot of a volume. Undo by deleting the snapshot.',
 }
+
+# dropped from the served set: the vendor header X-Dangerous must be sent as `true`; kept out until re-checked
+EXCLUDED = {
+    'digitalocean_droplets_destroy_with_associated_resources__dcb5bc': 'QA drop: X-Dangerous header handling not yet re-verified',
+    'digitalocean_autoscalepools_delete_dangerous': 'QA drop: X-Dangerous header handling not yet re-verified',
+}
+
+
+def reject(op, args):
+    """Refuse the X-Dangerous deletes locally unless the acknowledgement is true."""
+    if any(p.get("wire") == "X-Dangerous" for p in op["params"]) and args.get("x_dangerous") is not True:
+        return "x_dangerous must be true to run this delete; nothing was sent"
+    return None

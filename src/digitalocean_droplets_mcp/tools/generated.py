@@ -467,7 +467,7 @@ def _build_fn(op, client_factory, check_grant, guard=None, shape=None):
                     return error_envelope("invalid_argument", f"Invalid value for {p['wire']}")
                 path = path.replace("{" + p["wire"] + "}", quote(s, safe="/" if p.get("slash") else ""))
             elif p["loc"] == "header":
-                hdrs[p["wire"]] = str(v)
+                hdrs[p["wire"]] = "true" if v is True else "false" if v is False else str(v)
             else:
                 if isinstance(v, bool):
                     v = "true" if v else "false"
