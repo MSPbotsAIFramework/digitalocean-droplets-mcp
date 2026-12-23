@@ -36,8 +36,12 @@ class UpstreamApiError(Exception):
         *,
         attempts: int = 1,
         do_request_id: str | None = None,
+        change: bool = False,
+        unknown: bool = False,
     ) -> None:
         super().__init__(message)
+        self.change = change  # the failed call was a change (anything but GET)
+        self.unknown = unknown  # a change whose outcome cannot be told (e.g. 2xx with an unreadable body)
         self.status_code = status_code
         self.message = message
         self.retry_after = retry_after
@@ -87,6 +91,13 @@ def map_status_to_error(status_code: int, message: str, retry_after: str | None 
     return error_envelope(code, message, retryable=retryable)
 
 
+UNKNOWN_CHANGE = (
+    "Result unknown: the change may already have been carried out. "
+    "Check in DigitalOcean first; do not run it again before that."
+)
+NOT_RUN = "Not carried out: DigitalOcean is rate limiting (HTTP 429). Nothing was changed. Wait a moment, then it can be sent again."
+
+
 def handle_upstream_error(exc: UpstreamApiError) -> str:
     """Convert a raised UpstreamApiError into the structured error envelope.
 
@@ -94,6 +105,13 @@ def handle_upstream_error(exc: UpstreamApiError) -> str:
     (timeout or connection error), which maps to upstream_error directly.
     """
 
+    if getattr(exc, "change", False):
+        st = exc.status_code
+        if st == 429:
+            return error_envelope("rate_limited", NOT_RUN, retryable=True)
+        if exc.unknown or st == 0 or st == 408 or st < 400 or st >= 500:
+            return error_envelope("upstream_error", UNKNOWN_CHANGE, retryable=False)
+        return error_envelope(error_code_for_status(st), exc.message, retryable=False)
     if exc.status_code == 0:
         return network_error(exc.message)
     return map_status_to_error(exc.status_code, exc.message, exc.retry_after)

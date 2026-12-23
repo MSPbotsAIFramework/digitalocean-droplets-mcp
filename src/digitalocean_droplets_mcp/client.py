@@ -91,9 +91,10 @@ class DigitalOceanClient:
         """
 
         start = time.monotonic()
+        change = method.upper() != "GET"
         try:
             body, status_code, do_request_id, attempts = await asyncio.wait_for(
-                self._request_with_retries(method, path, params=params, json_body=json_body),
+                self._request_with_retries(method, path, params=params, json_body=json_body, change=change),
                 timeout=OVERALL_BUDGET_SECONDS,
             )
         except asyncio.TimeoutError:
@@ -103,7 +104,7 @@ class DigitalOceanClient:
                 duration_ms=self._elapsed_ms(start), attempts=MAX_RETRIES + 1, do_request_id=None,
             )
             raise UpstreamApiError(
-                0, f"DigitalOcean API call exceeded the {OVERALL_BUDGET_SECONDS:.0f}s retry budget"
+                0, f"DigitalOcean API call exceeded the {OVERALL_BUDGET_SECONDS:.0f}s retry budget", change=change
             ) from None
         except UpstreamApiError as exc:
             self._log(
@@ -127,46 +128,63 @@ class DigitalOceanClient:
         *,
         params: dict[str, Any] | None,
         json_body: dict[str, Any] | None,
-    ) -> tuple[dict[str, Any], int, str | None, int]:
+        change: bool = False,
+    ) -> tuple[Any, int, str | None, int]:
         """The actual attempt/backoff loop. Returns (body, status_code,
         digitalocean_request_id, attempts) on success; raises UpstreamApiError
         (carrying the same attempts/request-id detail) when every attempt is
         exhausted or a non-retryable status is returned."""
 
         last_error: UpstreamApiError | None = None
+        # A change is sent once: only a 429 (not processed) is retried; timeouts, network errors and 5xx never are.
         for attempt in range(MAX_RETRIES + 1):
             try:
-                response = await self._http.request(method, path, params=params, json=json_body)
+                response = await self._http.request(
+                    method, path, params=params, json=json_body, follow_redirects=False
+                )
             except httpx.TimeoutException as exc:
-                last_error = UpstreamApiError(0, f"timeout calling DigitalOcean API: {exc}", attempts=attempt + 1)
-                if attempt < MAX_RETRIES:
+                last_error = UpstreamApiError(
+                    0, f"timeout calling DigitalOcean API: {exc}", attempts=attempt + 1, change=change
+                )
+                if attempt < MAX_RETRIES and not change:
                     await self._backoff(attempt)
                     continue
                 break
             except httpx.HTTPError as exc:
                 last_error = UpstreamApiError(
-                    0, f"network error calling DigitalOcean API: {exc}", attempts=attempt + 1
+                    0, f"network error calling DigitalOcean API: {exc}", attempts=attempt + 1, change=change
                 )
-                if attempt < MAX_RETRIES:
+                if attempt < MAX_RETRIES and not change:
                     await self._backoff(attempt)
                     continue
                 break
 
             do_request_id = self._extract_request_id(response)
 
-            if response.status_code < 400:
+            if response.status_code < 300:
                 attempts = attempt + 1
-                if response.status_code == 204 or not response.content:
+                if response.status_code == 204:
                     return {}, response.status_code, do_request_id, attempts
-                return response.json(), response.status_code, do_request_id, attempts
+                try:
+                    body = response.json() if response.content else None
+                except ValueError:
+                    body = None
+                if not isinstance(body, (dict, list)):
+                    # empty or non-JSON answer: for a change the outcome is unknown, for a read it is unusable
+                    raise UpstreamApiError(
+                        response.status_code, "DigitalOcean returned an empty or non-JSON answer",
+                        attempts=attempts, do_request_id=do_request_id, change=change, unknown=True,
+                    )
+                return body, response.status_code, do_request_id, attempts
 
             retry_after = response.headers.get("Retry-After")
             message = self._extract_message(response)
             last_error = UpstreamApiError(
-                response.status_code, message, retry_after, attempts=attempt + 1, do_request_id=do_request_id
+                response.status_code, message, retry_after, attempts=attempt + 1, do_request_id=do_request_id,
+                change=change,
             )
 
-            if response.status_code == 429 or response.status_code >= 500:
+            if response.status_code == 429 or (response.status_code >= 500 and not change):
                 if attempt < MAX_RETRIES:
                     await self._backoff(attempt, retry_after)
                     continue
