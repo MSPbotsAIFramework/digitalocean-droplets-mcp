@@ -13,6 +13,7 @@ import httpx
 
 MAX_RETRIES = 4
 MAX_WAIT_SECONDS = 30.0
+OVERALL_BUDGET_SECONDS = 100.0
 DEFAULT_BASE_URL = "https://api.digitalocean.com"
 # Operations the public spec serves from other hosts (same bearer token), by path prefix.
 _OTHER_HOSTS = []
@@ -65,7 +66,14 @@ class GeneratedClient:
         self._base_url = base_url.rstrip("/")
         self._transport = transport
 
-    async def request(
+    async def request(self, method: str, path: str, **kw):
+        """One call, capped at OVERALL_BUDGET_SECONDS including retries and waits."""
+        try:
+            return await asyncio.wait_for(self._request(method, path, **kw), timeout=OVERALL_BUDGET_SECONDS)
+        except asyncio.TimeoutError:
+            raise httpx.ReadTimeout("DigitalOcean call exceeded the time budget") from None
+
+    async def _request(
         self,
         method: str,
         path: str,
@@ -95,6 +103,7 @@ class GeneratedClient:
                     response = await client.request(
                         method, path, params={k: v for k, v in (params or {}).items() if v is not None} or None,
                         json=json_body, data=form_body or None, files=files, content=content, headers=call_headers,
+                        follow_redirects=False,
                     )
                 except (httpx.ConnectError, httpx.ReadTimeout, httpx.ConnectTimeout):
                     if method == "GET" and attempt <= MAX_RETRIES:
@@ -102,13 +111,23 @@ class GeneratedClient:
                         continue
                     raise
                 status = response.status_code
-                if status < 400:
-                    if status == 204 or not response.content:
+                if status < 300:
+                    if status == 204:
                         return None
+                    if method == "GET":
+                        if not response.content:
+                            return None
+                        try:
+                            return response.json()
+                        except ValueError:
+                            return response.text[:20000]
                     try:
-                        return response.json()
+                        body = response.json() if response.content else None
                     except ValueError:
-                        return response.text[:20000]
+                        body = None
+                    if not isinstance(body, (dict, list)):  # a change answered with nothing readable: outcome unknown
+                        raise GeneratedApiError(502, "DigitalOcean returned an empty or non-JSON answer to a change")
+                    return body
                 retry = status == 429 or (method == "GET" and status >= 500)
                 if retry and attempt <= MAX_RETRIES:
                     delay = _retry_after(response)

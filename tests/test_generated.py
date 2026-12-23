@@ -118,8 +118,6 @@ def _args(op):
     a = {p["py"]: _val(p) for p in op["params"]}
     if op["body"]:
         a["body"] = _body(op)
-    if op["cls"] in ("write", "high_risk"):
-        a["confirm"] = True
     return a
 
 
@@ -225,11 +223,7 @@ async def test_gating_and_meta(name):
     with respx.mock(assert_all_called=False) as mock:
         route = mock.route().mock(return_value=httpx.Response(200, json={}))
         assert "unauthorized" in _text(await app.call_tool(name, _args(op)))
-        app2 = _app(grant=lambda n: n == name)
-        if op["cls"] in ("write", "high_risk"):
-            a = _args(op)
-            a["confirm"] = False
-            assert "invalid_argument" in _text(await app2.call_tool(name, a))
+        assert "confirm" not in tool.parameters.get("properties", {})
         # grant for a different tool must not unlock this one
         app3 = _app(grant=lambda n: n != name)
         assert "unauthorized" in _text(await app3.call_tool(name, _args(op)))
@@ -240,20 +234,34 @@ async def test_gating_and_meta(name):
 @pytest.mark.parametrize("name", sorted(BY))
 async def test_error_envelope(name):
     op = BY[name]
+    change = op["cls"] in ("write", "high_risk")
     app = _app()
-    for status, code in ((404, "not_found"), (429, "rate_limited"), (500, "upstream_error")):
+    for status in (404, 429, 500, 302):
         with respx.mock() as mock:
-            mock.route(method=op["method"], path=_expected_path(op)).mock(
+            route = mock.route(method=op["method"], path=_expected_path(op)).mock(
                 return_value=httpx.Response(status, json={"message": "boom"}))
             data = json.loads(_text(await app.call_tool(name, _args(op))))
-        assert data["error"]["code"] == code and data["error"]["http_status"] == status
-        assert data["error"]["retryable"] is (status != 404 and (op["method"] == "GET" or False) and op["cls"] not in ("write", "high_risk"))
+        err = data["error"]
+        if change and status in (500, 302):
+            assert "may already have been carried out" in err["message"] and err["retryable"] is False
+        elif change and status == 429:
+            assert "Not carried out" in err["message"] and err["retryable"] is True
+        elif change:
+            assert err["code"] == "not_found" and err["message"] == "boom" and err["retryable"] is False
+        elif status == 404:
+            assert err["code"] == "not_found" and err["retryable"] is False
+        elif status == 429:
+            assert err["code"] == "rate_limited"
+        elif status == 500:
+            assert err["code"] == "upstream_error"
+        if change and status != 429:
+            assert route.call_count == 1  # a change is sent once
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("exc_cls", [httpx.ConnectError, httpx.ReadTimeout])
 async def test_network_error_returns_envelope(monkeypatch, exc_cls):
-    """Network errors / timeouts never surface as a bare ToolError: upstream_error envelope, writes never retryable."""
+    """Network errors / timeouts never surface as a bare ToolError; a change says its result is unknown."""
     app = _app()
 
     async def boom(client, request, **kw):
@@ -263,13 +271,26 @@ async def test_network_error_returns_envelope(monkeypatch, exc_cls):
     seen = set()
     for op in OPS:
         write = op["cls"] in ("write", "high_risk")
-        if write in seen or (write is False and op["method"] != "GET" and not False):
+        if write in seen:
             continue
         seen.add(write)
         data = json.loads(_text(await app.call_tool(op["name"], _args(op))))
         assert data["error"]["code"] == "upstream_error"
         assert data["error"]["retryable"] is (not write)
+        if write:
+            assert "may already have been carried out" in data["error"]["message"]
     assert seen == {True, False}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", [o["name"] for o in OPS if o["cls"] in ("write", "high_risk")])
+@pytest.mark.parametrize("answer", [httpx.Response(200, text="<html>ok</html>"), httpx.Response(200, content=b"")])
+async def test_change_with_unreadable_answer_is_unknown(name, answer):
+    op = BY[name]
+    with respx.mock() as mock:
+        mock.route(method=op["method"], path=_expected_path(op)).mock(return_value=answer)
+        data = json.loads(_text(await _app().call_tool(name, _args(op))))
+    assert "may already have been carried out" in data["error"]["message"] and data["error"]["retryable"] is False
 
 
 @pytest.mark.asyncio
